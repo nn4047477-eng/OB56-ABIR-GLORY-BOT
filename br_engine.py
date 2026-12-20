@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # ==============================================================================
-#  OB56 ABIR GLORY BOT — Battle Royale Core Engine
+#  OB56 ABIR GLORY BOT — Battle Royale Core Engine (Fast Ghost + 4/4 Sync)
 #  Developer & Owner: Abir (Dev Abir)
 #
 #  [WARNING / সতর্কবার্তা]
@@ -195,8 +195,9 @@ GLORY_FILE = os.path.join(CURRENT_DIR, 'glory.json')
 TEAMS_DIR = os.path.join(CURRENT_DIR, 'teams')
 TOKEN_CACHE_TTL = 21600
 START_MATCH_INTERVAL = 0.015
-NEW_MATCH_DELAY = 2.0
+NEW_MATCH_DELAY = 1.0
 MAX_CONCURRENT_MATCHES = 0
+FAST_MATCH_LEAVE_SECONDS = 25.0
 ENABLE_UDP_SHARDING = False if (_IS_TERMUX or _IS_LOW_MEM) else True
 UDP_SHARD_WORKERS = 2 if _IS_CLOUD else min(6, max(2, os.cpu_count() or 4))
 MAX_MATCH_DURATION = 2400
@@ -820,7 +821,7 @@ async def _trigger_squad_restart(ts: dict, reason: str='Squad restart', rotate_l
             ts['leader_uid'] = ts['fixed_leader']
         peers_snap = list(ts.get('peers', {}).items())
         ts['peers'].clear()
-        for _ek in ('ready_event', 'team_code_event', 'create_failed_event', 'peers_event', 'confirmed_event', 'all_ready_event', 'queue_ack_event', 'ready_seq_event', 'match_done_event'):
+        for _ek in ('ready_event', 'team_code_event', 'create_failed_event', 'peers_event', 'confirmed_event', 'all_ready_event', 'queue_ack_event', 'ready_seq_event', 'match_done_event', 'match_found_event'):
             _eobj = ts.get(_ek)
             if _eobj is not None:
                 _eobj.set()
@@ -1899,7 +1900,6 @@ async def send_ping(account_id, token, release_version, ping_url=None):
             acc = 0
         now_ms = int(time.time() * 1000)
         payload = struct.pack('<Q', acc & 18446744073709551615) + struct.pack('<Q', now_ms & 18446744073709551615)
-        req_id = secrets.token_urlsafe(18)[:22]
         _p_url = str(ping_url or PING_URL)
         _p_host = _p_url.replace('https://', '').replace('http://', '').split('/')[0]
         for rver in _http_rel_candidates(release_version, _p_host):
@@ -2963,7 +2963,7 @@ async def auto_move_loop(sock, ip, port, key_bytes, mask, state, stop_event, lab
             move_input = (-71, 71) if px_state in (2, 4) else (0, 0)
             vel = (0, int(state.server_vel_y or 0), 0)
             pose = 5 if px_state == 4 else 0
-            heading += random.uniform(-0.08, 0.08)
+            heading += random.uniform(-0.04, 0.04)
         else:
             if target is None or now - target_set_at > 8.0:
                 ang = random.uniform(-math.pi, math.pi)
@@ -3049,6 +3049,7 @@ async def play_game(server_ip_port, thunder, sharma, udp_key, match_code, accoun
         _, nr_mask = _sync_layouts_from_mask(match_code)
         ack_state = 'waiting_for_hello_reply'
         thunder_sent = False
+        startup_sent_at = 0.0
         hello_acked = False
         hello_acked_at = 0.0
         join_match_rcv = False
@@ -3218,7 +3219,7 @@ async def play_game(server_ip_port, thunder, sharma, udp_key, match_code, accoun
                     print_success(f'[AFK] Worker #{match_index}')
 
         async def send_startup():
-            nonlocal ack_state, thunder_sent
+            nonlocal ack_state, thunder_sent, startup_sent_at
             if thunder_sent:
                 return
             async with send_lock:
@@ -3236,6 +3237,7 @@ async def play_game(server_ip_port, thunder, sharma, udp_key, match_code, accoun
                     await asyncio.sleep(bypass_jitter(0.04, 0.01))
                     transport.sendto(sharma_bytes, (rip, port))
                     ack_state = 'thunder_sharma_sent'
+                    startup_sent_at = time.time()
                     print_success(f'[MATCH #{match_index}] Startup delivered')
                     await start_workers()
                 except Exception as e:
@@ -3253,7 +3255,6 @@ async def play_game(server_ip_port, thunder, sharma, udp_key, match_code, accoun
             if ack_state == 'ack_sent_waiting' and (not thunder_sent) and hello_acked and (now - hello_acked_at) >= 0.4:
                 ack_state = 'ready_to_send_thunder'
             if ack_state == 'ready_to_send_thunder' and (not thunder_sent):
-
                 await start_startup_safe(send_startup)
             elif ack_state in ('waiting_for_hello_reply', 'ack_sent_waiting'):
                 if not hello_acked and (now - last_hello_retry > 4.0):
@@ -3267,6 +3268,19 @@ async def play_game(server_ip_port, thunder, sharma, udp_key, match_code, accoun
                     print_warning(f'[MATCH #{match_index}] Handshake timeout ({ack_state})')
                     break
             elif ack_state == 'thunder_sharma_sent':
+                elapsed_in_match = (now - startup_sent_at) if startup_sent_at > 0 else (now - t0)
+                if FAST_MATCH_LEAVE_SECONDS > 0:
+                    if has_seen_game_sync and (
+                        (move_state.slot is not None and elapsed_in_match >= FAST_MATCH_LEAVE_SECONDS)
+                        or elapsed_in_match >= FAST_MATCH_LEAVE_SECONDS + 8.0
+                    ):
+                        print_success(f'[MATCH #{match_index}] Synced ({int(elapsed_in_match)}s) -> fast ghost leave (next match!)')
+                        completed = True
+                        break
+                    elif (not has_seen_game_sync) and elapsed_in_match >= FAST_MATCH_LEAVE_SECONDS + 18.0:
+                        print_warning(f'[MATCH #{match_index}] No game sync in {int(elapsed_in_match)}s -> closing')
+                        completed = False
+                        break
                 udp_dead = (now - last_activity > MATCH_IDLE_TIMEOUT) and (now - t0 >= MATCH_IDLE_TIMEOUT)
                 game_dead = has_seen_game_sync and last_game_activity > 0.0 and (now - last_game_activity > MATCH_GAME_IDLE_TIMEOUT)
                 reset_dead = (consecutive_resets >= 5) and (now - t0 >= 45.0)
@@ -3624,7 +3638,7 @@ class _UDPShardCoordinator:
                         return
                     drained += 1
                     self._handle_evt(ev)
-                if not self._started or self._loop is loop:
+                if not self._started or self._loop is not loop:
                     break
                 if self._evt_q is not None and not self._evt_q.empty():
                     await asyncio.sleep(0)
@@ -4102,6 +4116,8 @@ async def _handle_team_invite(hex_data, pl, uid_str, current_account_data, curre
                 await _team_member_leave(uid_str, ts=ts)
             return False
         if _sub_cmd == 13:
+            if ts.get('match_found_epoch') == int(ts.get('epoch', 0)):
+                return False
             left_any = False
             try:
                 for _f5 in _hdr_rf.get(5, []):
@@ -4114,8 +4130,6 @@ async def _handle_team_invite(hex_data, pl, uid_str, current_account_data, curre
             except Exception:
                 pass
             if left_any and uid_str == ldr_uid and ts.get('searching'):
-                if ts.get('match_found_epoch') == int(ts.get('epoch', 0)):
-                    return False
                 await _trigger_squad_restart(ts, 'Member left during search (05200d) -> rebuilding team')
             return False
         if _sub_cmd == 9 and _err_code in (None, 0) and TEAM_MODE:
@@ -4929,10 +4943,10 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                     print_info(f'[SEARCH] [{_grp_lbl}] Slot ready -> searching next BR Ranked match ({current_search_region}, {req_sz}/{req_sz} squad)...')
                                 except Exception:
                                     pass
-                            elif _q_age >= 2.5:
+                            elif _q_age >= 2.2:
                                 cd_retries += 1
                                 if cd_retries >= 6:
-                                    await asyncio.sleep(6.0)
+                                    await asyncio.sleep(4.0)
                                     await _trigger_squad_restart(ts, 'Queue cooldown (051809) persisted -> rebuilding team', rotate_leader=True)
                                     break
                                 oid = current_account_data.get('account_id', own_id_num) if current_account_data else own_id_num
@@ -5552,66 +5566,6 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                         await asyncio.wait_for(_mf_wait.wait(), timeout=1.2)
                                     except asyncio.TimeoutError:
                                         pass
-                                _mf_wait = ts.get('match_found_event') if _use_squad else None
-                                if _mf_wait is not None and not _mf_wait.is_set():
-                                    try:
-                                        await asyncio.wait_for(_mf_wait.wait(), timeout=1.2)
-                                    except asyncio.TimeoutError:
-                                        pass
-                                _mf_wait = ts.get('match_found_event') if _use_squad else None
-                                if _mf_wait is not None and not _mf_wait.is_set():
-                                    try:
-                                        await asyncio.wait_for(_mf_wait.wait(), timeout=1.2)
-                                    except asyncio.TimeoutError:
-                                        pass
-                                _mf_wait = ts.get('match_found_event') if _use_squad else None
-                                if _mf_wait is not None and not _mf_wait.is_set():
-                                    try:
-                                        await asyncio.wait_for(_mf_wait.wait(), timeout=1.2)
-                                    except asyncio.TimeoutError:
-                                        pass
-                                _mf_wait = ts.get('match_found_event') if _use_squad else None
-                                if _mf_wait is not None and not _mf_wait.is_set():
-                                    try:
-                                        await asyncio.wait_for(_mf_wait.wait(), timeout=1.2)
-                                    except asyncio.TimeoutError:
-                                        pass
-                                _mf_wait = ts.get('match_found_event') if _use_squad else None
-                                if _mf_wait is not None and not _mf_wait.is_set():
-                                    try:
-                                        await asyncio.wait_for(_mf_wait.wait(), timeout=1.2)
-                                    except asyncio.TimeoutError:
-                                        pass
-                                _mf_wait = ts.get('match_found_event') if _use_squad else None
-                                if _mf_wait is not None and not _mf_wait.is_set():
-                                    try:
-                                        await asyncio.wait_for(_mf_wait.wait(), timeout=1.2)
-                                    except asyncio.TimeoutError:
-                                        pass
-                                _mf_wait = ts.get('match_found_event') if _use_squad else None
-                                if _mf_wait is not None and not _mf_wait.is_set():
-                                    try:
-                                        await asyncio.wait_for(_mf_wait.wait(), timeout=1.2)
-                                    except asyncio.TimeoutError:
-                                        pass
-                                _mf_wait = ts.get('match_found_event') if _use_squad else None
-                                if _mf_wait is not None and not _mf_wait.is_set():
-                                    try:
-                                        await asyncio.wait_for(_mf_wait.wait(), timeout=1.2)
-                                    except asyncio.TimeoutError:
-                                        pass
-                                _mf_wait = ts.get('match_found_event') if _use_squad else None
-                                if _mf_wait is not None and not _mf_wait.is_set():
-                                    try:
-                                        await asyncio.wait_for(_mf_wait.wait(), timeout=1.2)
-                                    except asyncio.TimeoutError:
-                                        pass
-                                _mf_wait = ts.get('match_found_event') if _use_squad else None
-                                if _mf_wait is not None and not _mf_wait.is_set():
-                                    try:
-                                        await asyncio.wait_for(_mf_wait.wait(), timeout=1.2)
-                                    except asyncio.TimeoutError:
-                                        pass
                                 async with ts['lock']:
                                     if (ts['peers'].get(uid_str) or {}).get('conn_id') == _conn_id:
                                         ts['peers'].pop(uid_str, None)
@@ -6203,7 +6157,7 @@ async def main():
     if _clan.isdigit():
         CLAN_ID, AUTO_JOIN_CLAN = (_clan, True)
         print_success(f'[CLAN] clan {_clan} set - sab bots join karenge')
-    print_info(f'Match interval: {START_MATCH_INTERVAL}s | Offline: {NEW_MATCH_DELAY}s')
+    print_info(f'Match interval: {START_MATCH_INTERVAL}s | Offline: {NEW_MATCH_DELAY}s | Ghost Leave: {FAST_MATCH_LEAVE_SECONDS}s')
     print_info('Mode: BATTLE ROYALE ONLY')
     print_info(f'GLORY counter resumed: {GLORY_COUNT}')
     _accs = load_accounts()
