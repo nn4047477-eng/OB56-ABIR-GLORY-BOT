@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # ==============================================================================
 #  OB56 1n GLORY BOT — Classic Squad Core Engine (Fast Ghost + 4/4 Sync)
-#  Developer & Owner: Abir (Dev Abir)
+#  Developer & Owner: 1n (shooter)
 #
 #  [WARNING / সতর্কবার্তা]
 #  This software and source code are exclusively developed & owned by 1N.
