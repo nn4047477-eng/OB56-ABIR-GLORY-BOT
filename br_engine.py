@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 # ==============================================================================
-#  OB56 ABIR GLORY BOT — Battle Royale Core Engine (Fast Ghost + 4/4 Sync)
+#  OB56 1n GLORY BOT — Classic Squad Core Engine (Fast Ghost + 4/4 Sync)
 #  Developer & Owner: Abir (Dev Abir)
 #
 #  [WARNING / সতর্কবার্তা]
-#  This software and source code are exclusively developed & owned by Dev Abir.
+#  This software and source code are exclusively developed & owned by 1N.
 #  Unauthorized copying, stealing, or rebranding under another name/credit
 #  is strictly prohibited. Strict legal & technical action will be taken
 #  against anyone caught stealing or misusing these files.
@@ -207,8 +207,8 @@ EXP_REFRESH_INTERVAL = 30.0
 EXP_REFRESH_AFTER_MATCH_DELAY = 4.0
 MAX_CONSECUTIVE_PARSE_FAILURES = 5
 NON_MATCH_RECONNECT_DELAY = 0.05
-BR_MODE_ID = 1
-BR_MAP_ID = 1
+CS_MODE_ID = 1
+CS_MAP_ID = 1
 ANTI_AFK_MIN_INTERVAL = 1.8
 ANTI_AFK_MAX_INTERVAL = 3.5
 MATCH_SEARCH_TIMEOUT = 45.0
@@ -304,7 +304,7 @@ def _gen_veraddr():
     LoginBp = d['server_url'].replace('https://', '').replace('http://', '').rstrip('/')
     return (Ver, Ob, LoginBp)
 
-GEN_NAME_PREFIX = 'ABIR_'
+GEN_NAME_PREFIX = '1n_'
 
 def _gen_name():
     chars = string.ascii_lowercase + string.digits
@@ -647,7 +647,7 @@ def _pb(tag, t, color=Colors.WHITE):
         if not isinstance(bot_state, _StubState) or getattr(bot_state, '_is_shard_state', False):
             return
         t_str = datetime.now().strftime('%H:%M:%S')
-        print(f'{color}[{t_str}] [ABIR{tag}] {t}{Colors.RESET}', flush=True)
+        print(f'{color}[{t_str}] [1n{tag}] {t}{Colors.RESET}', flush=True)
     except Exception:
         pass
 
@@ -3560,7 +3560,7 @@ class _UDPShardCoordinator:
                         p = self._ctx.Process(
                             target=_udp_shard_process_main,
                             args=(idx, cq, self._evt_q),
-                            name=f'ABIR-UDP-Shard-{idx}',
+                            name=f'1n-UDP-Shard-{idx}',
                             daemon=True,
                         )
                         p.start()
@@ -6133,12 +6133,12 @@ def load_accounts():
 
 async def main():
     global TEAM_BOTS, USER_GAME_UID, CLAN_ID, AUTO_JOIN_CLAN, GEN_NAME_PREFIX
-    print_colored('OB56 ABIR GLORY BOT — by Dev Abir')
+    print_colored('OB56 1n BOT — by 1n')
     loop = asyncio.get_running_loop()
 
     async def _ask(prompt: str) -> str:
         return (await loop.run_in_executor(None, input, prompt)).strip()
-    print_info('1) Mere saath khelo   (3 bots + tum - friend request + invite)')
+    print_info('1) Mere saath khelo   (4 in bots + tum - friend request + invite)')
     print_info('2) Normal             (4 bots aapas mein khelenge)')
     _mode = (await _ask('Option chuno (1/2): ')).lower()
     if _mode.startswith('1') or 'mere' in _mode or 'me' == _mode:
@@ -6148,8 +6148,8 @@ async def main():
             print_warning('UID sahi nahi - normal mode (4 bots)')
             TEAM_BOTS, USER_GAME_UID = (4, '')
         else:
-            print_success(f'[MODE] 3 bots + captain {USER_GAME_UID}')
-            print_info('[i] 3 bots ko friend request bhejo - wo auto-accept karenge')
+            print_success(f'[MODE] 4 bots + captain {USER_GAME_UID}')
+            print_info('[i] 4 bots ko friend request bhejo - wo auto-accept karenge')
     else:
         TEAM_BOTS = 4
         print_success('[MODE] normal - 4 bots')
@@ -6158,12 +6158,12 @@ async def main():
         CLAN_ID, AUTO_JOIN_CLAN = (_clan, True)
         print_success(f'[CLAN] clan {_clan} set - sab bots join karenge')
     print_info(f'Match interval: {START_MATCH_INTERVAL}s | Offline: {NEW_MATCH_DELAY}s | Ghost Leave: {FAST_MATCH_LEAVE_SECONDS}s')
-    print_info('Mode: BATTLE ROYALE ONLY')
+    print_info('Mode: Classic Squad ONLY')
     print_info(f'GLORY counter resumed: {GLORY_COUNT}')
     _accs = load_accounts()
     if len(_accs) < TEAM_BOTS:
         _need = TEAM_BOTS - len(_accs)
-        _pfx = await _ask('Bot naam prefix (khali = ABIR_): ')
+        _pfx = await _ask('Bot naam prefix (khali = 1n_): ')
         if _pfx:
             GEN_NAME_PREFIX = _pfx if _pfx.endswith('_') else _pfx + '_'
         print_info(f'[GEN] accounts {len(_accs)}/{TEAM_BOTS} - {_need} naye {GEN_NAME_PREFIX}xxxx accounts ban rahe...')
