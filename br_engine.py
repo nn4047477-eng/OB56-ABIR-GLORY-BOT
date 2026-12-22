@@ -5518,8 +5518,8 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                 if DEBUG_TEAM_PACKETS:
                                     print_colored(f'[PK] Room={match_code} Server={server_ip_port} Key={udp_key}', Colors.MAGENTA)
                                 acc_tok = current_account_data.get('access_token', '') if current_account_data else ''
-                                mid, mp = (BR_MODE_ID, BR_MAP_ID)
-                                tag = 'BATTLE_ROYALE'
+                                mid, mp = (CS_MODE_ID, CS_MAP_ID)
+                                tag = 'Classic Squad'
                                 _prof = _get_region_profile(account_region)
                                 _cvc = str((current_account_data or {}).get('client_version_code') or _prof.get('client_version_code') or '2019121489')
                                 thunder, sharma = await build_match_startup_packets(token, udp_key, match_code, effective, block_val or 0, server_ip=server_ip_port, region=account_region, client_version=client_version, client_version_code=_cvc, access_token=acc_tok, mode_id=mid, map_id=mp)
